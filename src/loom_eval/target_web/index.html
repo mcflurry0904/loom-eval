@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Loom · 触控标定靶</title>
+<style>
+body { margin:0; color:#111827; background:#FFFFFF; overscroll-behavior:none; user-select:none }
+canvas { display:block; width:100vw; height:100dvh; touch-action:none }
+output { position:fixed; left:12px; top:max(12px,env(safe-area-inset-top)); padding:7px 10px;
+  background:#F7F8FA; border:1px solid #E5E7EB; font:12px/1.5 Consolas,monospace;
+  font-variant-numeric:tabular-nums; pointer-events:none }
+</style>
+<canvas aria-label="触控标定靶"></canvas>
+<output>等待连接</output>
+<script src="/target/assets/target.js"></script>
+</html>

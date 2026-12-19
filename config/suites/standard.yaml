@@ -1,0 +1,66 @@
+# 标准四合一硬件与驱动保真度体检套件
+# 所有坐标使用归一化屏幕比例 [0.0, 1.0]，运行时根据目标槽位真实 screen_resolution [W, H] 自动换算像素，
+# 自动适配不同分辨率手机，同时远离边缘 safe_margin_mm，避免因拟人随机偏移撞上安全护栏。
+suite:
+  name: "standard"
+  description: "九宫格标定精度 + 轨迹保真画板 + 时序与电磁铁梯度标定 + 全量触控完整性体检"
+
+grid_accuracy:
+  enabled: true
+  # 3x3 归一化坐标 (u_norm, v_norm)，距屏幕边界留出 15% 安全余量
+  normalized_points:
+    - [0.15, 0.15]
+    - [0.50, 0.15]
+    - [0.85, 0.15]
+    - [0.15, 0.50]
+    - [0.50, 0.50]
+    - [0.85, 0.50]
+    - [0.15, 0.85]
+    - [0.50, 0.85]
+    - [0.85, 0.85]
+  repeats: 1
+  dwell_ms: 85.0
+
+swipe_fidelity:
+  enabled: true
+  # 6 条典型方向滑动：上滑、下滑、左滑、右滑、两条对角斜滑
+  swipes:
+    - label: "vertical_up_feed"
+      start_norm: [0.50, 0.78]
+      end_norm: [0.50, 0.22]
+      duration_ms: 850.0
+    - label: "vertical_down_refresh"
+      start_norm: [0.50, 0.24]
+      end_norm: [0.50, 0.76]
+      duration_ms: 850.0
+    - label: "horizontal_left"
+      start_norm: [0.82, 0.50]
+      end_norm: [0.18, 0.50]
+      duration_ms: 500.0
+    - label: "horizontal_right"
+      start_norm: [0.18, 0.50]
+      end_norm: [0.82, 0.50]
+      duration_ms: 500.0
+    - label: "diagonal_tl_br"
+      start_norm: [0.20, 0.22]
+      end_norm: [0.80, 0.78]
+      duration_ms: 950.0
+    - label: "diagonal_bl_tr"
+      start_norm: [0.20, 0.78]
+      end_norm: [0.80, 0.22]
+      duration_ms: 950.0
+
+timing_solenoid:
+  enabled: true
+  # 梯度按压时长：用于线性回归斜率/截距与电磁铁延迟校正建议
+  point_norm: [0.50, 0.50]
+  dwell_gradient_ms: [50.0, 85.0, 150.0, 300.0]
+  repeats_per_level: 2
+  # 高频连点：验证 min_cooldown_ms 冷却保护与连续吸合稳定性
+  burst_tap_count: 5
+  burst_dwell_ms: 60.0
+  burst_inter_action_quiet_ms: 120
+
+touch_health:
+  # 汇总以上全部非拒绝动作的漏点、断触、粘手与接触面积指标
+  enabled: true

@@ -1,0 +1,54 @@
+# 一键对接真机或安卓模拟器 Chrome 电子靶纸 (:8780/target) 的预设配置
+gateway:
+  base_url: "http://127.0.0.1:8760"
+  rack_id: "rack_01"
+  profile: "human_default"
+  request_timeout_sec: 15.0
+  seed: 42
+
+target:
+  mode: "web_target"
+  phone_id: "phone_01"
+  virtual_stage:
+    daemon_base_url: "http://127.0.0.1:8770"
+    channel: "mock_phone"
+    connect_timeout_sec: 5.0
+  web_target:
+    host: "0.0.0.0"
+    port: 8780
+    wait_for_client_timeout_sec: 90.0
+    clock_sync_rounds: 5
+
+runner:
+  default_suite: "standard"
+  inter_action_quiet_ms: 350
+  attribution_pad_before_ms: 150
+  attribution_pad_after_ms: 220
+  post_action_settle_ms: 180
+
+thresholds:
+  grid_accuracy:
+    max_rms_px: 18.0
+    max_rms_mm: 1.8
+    max_single_error_px: 35.0
+    max_single_error_mm: 3.0
+  swipe_fidelity:
+    max_frechet_px: 26.0
+    max_frechet_mm: 2.5
+    max_mean_normal_px: 15.0
+    max_mean_normal_mm: 1.5
+    min_velocity_corr: 0.65
+    min_sample_rate_hz: 30.0
+  timing_solenoid:
+    max_abs_dwell_bias_ms: 25.0
+    max_dwell_rmse_ms: 30.0
+    slope_min: 0.85
+    slope_max: 1.15
+  touch_health:
+    max_miss_rate: 0.0
+    max_split_touch_rate: 0.0
+    max_stuck_touch_rate: 0.0
+    max_contact_area_cv: 0.35
+
+output:
+  artifacts_dir: "artifacts"

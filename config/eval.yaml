@@ -1,0 +1,65 @@
+# loom-eval 默认配置（默认对接本地 loom-gateway + virtual-loom-3d）
+gateway:
+  base_url: "http://127.0.0.1:8760"
+  rack_id: "rack_01"
+  profile: "human_default"
+  request_timeout_sec: 15.0
+  # 传整数保证同一次评测可复现；设为 null 表示不传 seed
+  seed: 42
+
+target:
+  # 可选: virtual_stage (直连 virtual-loom-3d :8770) | web_target (内置 :8780 电子靶纸)
+  mode: "virtual_stage"
+  phone_id: "phone_01"
+
+  virtual_stage:
+    daemon_base_url: "http://127.0.0.1:8770"
+    # primary: 订阅 /ws/mock-phone/{slot_id}；fallback: 订阅 /ws/stage 过滤目标槽位
+    channel: "mock_phone"
+    connect_timeout_sec: 5.0
+
+  web_target:
+    host: "0.0.0.0"
+    port: 8780
+    # 跑测前等待手机端电子靶纸连上的超时时间（秒）
+    wait_for_client_timeout_sec: 60.0
+    clock_sync_rounds: 5
+
+runner:
+  # 默认套件名称（自动查找 config/suites/{suite}.yaml）
+  default_suite: "standard"
+  # 每条指令之间强制静默间隔，确保 L4 触控归因窗口互不串扰
+  inter_action_quiet_ms: 300
+  # L4 归因窗口相对网关 [accepted_at_ms, finished_at_ms] 的前后容忍余量
+  attribution_pad_before_ms: 120
+  attribution_pad_after_ms: 180
+  # 收到网关响应后额外等待 L4 尾包到达的时间
+  post_action_settle_ms: 150
+
+thresholds:
+  grid_accuracy:
+    max_rms_px: 15.0
+    max_rms_mm: 1.5
+    max_single_error_px: 28.0
+    max_single_error_mm: 2.5
+  swipe_fidelity:
+    max_frechet_px: 22.0
+    max_frechet_mm: 2.0
+    max_mean_normal_px: 12.0
+    max_mean_normal_mm: 1.2
+    min_velocity_corr: 0.70
+    min_sample_rate_hz: 30.0
+  timing_solenoid:
+    max_abs_dwell_bias_ms: 25.0
+    max_dwell_rmse_ms: 30.0
+    slope_min: 0.85
+    slope_max: 1.15
+  touch_health:
+    max_miss_rate: 0.0
+    max_split_touch_rate: 0.0
+    max_stuck_touch_rate: 0.0
+    # 仅在 supports_contact_area=true（真机原生壳）时参与判定，否则标 N/A
+    max_contact_area_cv: 0.35
+
+output:
+  artifacts_dir: "artifacts"
