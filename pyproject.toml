@@ -16,7 +16,6 @@ dependencies = [
     "websockets>=13.0,<16.0",
     "numpy>=1.26,<3.0",
     "typer>=0.12,<1.0",
-    "loom-motion>=0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -47,7 +46,3 @@ strict = true
 asyncio_mode = "auto"
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
-
-[[tool.mypy.overrides]]
-module = "loom_motion.*"
-follow_untyped_imports = true

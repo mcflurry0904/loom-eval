@@ -7,7 +7,7 @@
 ## Milestone 0：配置自动寻路、数据契约与坐标投影
 
 - 实现 `config.py`（`EvalConfig`、`SuiteConfig`、`resolve_eval_config_path`、`resolve_suite_path`）、`schemas.py`、`projection.py`。
-- `projection.py` 复用已安装的 `loom_motion.calibration.CoordinateMapper`（开工前先检查真实类与方法名），封装 `pixel_to_mm`、`mm_to_pixel` 以及从 `plan_snapshot.segments` 提取 L2 理论点击点/滑动折线与速度剖面的逻辑。
+- `projection.py` 使用 NumPy 实现四点单应性 `CoordinateMapper`，封装 `pixel_to_mm`、`mm_to_pixel` 以及从 `plan_snapshot.segments` 提取 L2 理论点击点/滑动折线与速度剖面的逻辑。
 - 验收：`tests/test_config_and_projection.py`、`ruff`、`mypy` 全绿。
 
 ## Milestone 1：时钟同步、归因切分与数学指标引擎

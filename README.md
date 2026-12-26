@@ -6,9 +6,9 @@ Loom 项目的底层物理与驱动保真度评测台（示波器与体检仪）
 
 ## 核心设计原则
 
-1. **零侵入测生产链路**：不为评测向 `loom-motion`、`loom-gateway` 或 `virtual-loom-3d` 额外添加专用 profile 或后门接口。直接对网关当前运行的真实 profile（默认 `human_default`）施测，并在数学上把误差拆成两层独立报告：
+1. **零侵入测生产链路**：不为评测向 `loom-gateway` 或 `virtual-loom-3d` 额外添加专用 profile 或后门接口。直接对网关当前运行的真实 profile（默认 `human_default`）施测，并在数学上把误差拆成两层独立报告：
    - **执行保真度（L4 vs L2）**：把 L2 理论毫米轨迹逆投影回屏幕像素，对比屏幕真实触控 L4。纯测标定、传输、物理机械与触控通道精度，不受拟人化随机偏移干扰。
-   - **拟人化规划偏移（L2 vs L1）**：单独展示 `loom-motion` 主动注入的落点抖动与贝塞尔弧度，仅作观测项，不污染硬件门禁。
+   - **拟人化规划偏移（L2 vs L1）**：单独展示网关运动规划注入的落点抖动与贝塞尔弧度，仅作观测项，不污染硬件门禁。
 2. **结论优先，跑完即走**：纯 CLI 批量跑测，自动产出离线自包含 `report.html`（内嵌矢量叠图与门禁结论）和 `report.json`（支持跨版本 `diff` 回归对比），不做常驻重型监控看板。
 3. **双模 L4 触控采集开箱即用**：
    - `virtual_stage`：直连 `virtual-loom-3d`（`:8770`），无需安卓模拟器即可立刻评测 `loom-gateway + virtual-loom-3d` 闭环。
@@ -16,13 +16,12 @@ Loom 项目的底层物理与驱动保真度评测台（示波器与体检仪）
 
 ## 快速开始
 
-前提：本地同级目录已检出 `loom-motion`。
+使用 Python 3.11 或更高版本。安装、配置校验和单元测试均无需检出或安装同级仓库。运行评测时，`loom-eval` 通过 HTTP 和 WebSocket 连接相应服务。
 
 ```bash
 # 1. 创建虚拟环境并安装依赖
 python3.11 -m venv .venv
 source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -e ../loom-motion
 pip install -e ".[dev]"
 
 # 2. 校验默认配置与预设

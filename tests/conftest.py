@@ -16,15 +16,18 @@ def suite():
 
 
 @pytest.fixture
-def proj():
-    return Projection(
-        Slot(
-            slot_id="phone_01",
-            screen_resolution=(1080, 2400),
-            safe_margin_mm=2,
-            calibration_points={
-                "pixel": [(0, 0), (1080, 0), (1080, 2400), (0, 2400)],
-                "physical_mm": [(0, 0), (108, 0), (108, 240), (0, 240)],
-            },
-        )
+def slot():
+    return Slot(
+        slot_id="phone_01",
+        screen_resolution=(1080, 2400),
+        safe_margin_mm=2,
+        calibration_points={
+            "pixel": [(0, 0), (1080, 0), (1080, 2400), (0, 2400)],
+            "physical_mm": [(0, 0), (108, 0), (108, 240), (0, 240)],
+        },
     )
+
+
+@pytest.fixture
+def proj(slot):
+    return Projection(slot)

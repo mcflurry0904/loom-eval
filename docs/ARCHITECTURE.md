@@ -53,7 +53,7 @@
 
 ## 3. L2 理论坐标逆投影
 
-评测器在启动时调用 `GET /api/v1/racks/{rack_id}/slots` 获取目标槽位的 `screen_resolution` 和 `calibration_points`（4 组 `pixel` ↔ `physical_mm`），直接实例化 `loom_motion.calibration.CoordinateMapper`（或校验其正逆映射接口）：
+评测器在启动时调用 `GET /api/v1/racks/{rack_id}/slots` 获取目标槽位的 `screen_resolution` 和 `calibration_points`（4 组 `pixel` ↔ `physical_mm`）。本地 `loom_eval.projection.CoordinateMapper` 校验两组点均按严格凸四边形的顶点顺序排列，分别做 Hartley 归一化，再用 NumPy 求解 8×8 DLT 方程组。若归一化后的系数矩阵条件数非有限或大于 `1e8`，则拒绝该标定。
 
 - 将 L2 `plan_snapshot.segments` 中的毫米坐标 `(X_mm, Y_mm)` 逆映射为理论像素 `(u_l2, v_l2)`。
 - 同时将 L4 实际像素 `(u_l4, v_l4)` 正映射为物理毫米 `(X_l4, Y_l4)`。
@@ -69,7 +69,7 @@ src/loom_eval/
 ├── gateway_client.py         # 对接 loom-gateway REST + WS /events（含 trace_id 与重试保护）
 ├── clock_sync.py             # NTP 风格时钟偏移与 RTT 估算纯逻辑
 ├── attribution.py            # 静默窗口归因、笔画切分（strokes）、断触/粘手/漏点判定
-├── projection.py             # 包装 loom_motion CoordinateMapper 完成 L2<->L4 像素/毫米互转
+├── projection.py             # 本地四点单应性映射与 L2 轨迹提取
 ├── metrics.py                # 九宫格、离散 Fréchet、法向误差、速度相关性、时序回归、电磁铁建议
 ├── runner.py                 # BenchmarkRunner（编排 4 大模式、串行执行、L1-L4 打包）
 ├── diff.py                   # 两次 report.json 对比回归分析引擎

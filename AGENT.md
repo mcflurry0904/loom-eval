@@ -15,8 +15,8 @@
 
 ## 8 条不可违背的工程红线
 
-1. **零侵入上游仓库**：绝对不要修改 `loom-motion`、`loom-gateway` 或 `virtual-loom-3d` 的代码或配置，也不要假设网关存在 `eval_deterministic` 等特殊 profile。测评默认使用网关生产 profile（`human_default`），用 **L4 vs L2** 评判硬件/执行保真度，用 **L2 vs L1** 独立汇报拟人化偏移。
-2. **动手前先实查真实依赖接口**：写代码前必须先检查当前环境中已安装的 `loom_motion` 实际接口签名（尤其是 `CoordinateMapper` 的构造与正逆变换方法），以及如果本地同级目录存在 `../loom-gateway` 和 `../virtual-loom-3d`，优先查阅其真实代码确认 `plan_snapshot` 和 `/ws/mock-phone/{slot_id}` / `/ws/stage` 的实际 JSON 字段名，禁止凭空猜字段。
+1. **零侵入上游仓库**：绝对不要修改 `loom-gateway`、`virtual-loom-3d` 等同级仓库的代码或配置，也不要假设网关存在 `eval_deterministic` 等特殊 profile。测评默认使用网关生产 profile（`human_default`），用 **L4 vs L2** 评判硬件/执行保真度，用 **L2 vs L1** 独立汇报拟人化偏移。
+2. **动手前先实查真实依赖接口**：写代码前必须先检查本仓库 `loom_eval.projection.CoordinateMapper` 的构造与正逆变换方法，保持对同级仓库零 Python 包依赖。如果本地同级目录存在 `../loom-gateway` 和 `../virtual-loom-3d`，优先查阅其真实代码确认 `calibration_points`、`plan_snapshot` 和 `/ws/mock-phone/{slot_id}` / `/ws/stage` 的实际 JSON 字段名，禁止凭空猜字段。
 3. **结论优先，严禁膨胀成监控后台**：`loom-eval` 核心交互是 CLI 批跑 + 离线 `report.html` / `report.json` + `diff` 回归对比。`:8780` Web 服务只负责托管手机端电子靶纸页与接收 L4 触控流，不要做实时波形监控大盘或 React 前端构建链路。
 4. **电子靶纸零构建依赖**：`src/loom_eval/target_web/` 必须采用纯原生 HTML + CSS + Vanilla JS（无需 Node/npm/Vite），由 FastAPI 直接托管，单文件或极简静态资源开箱即用。
 5. **报告与靶纸必须遵守极简白底工程风**：`report.html` 和 `/target` 页面均为浅色白底黑字风格（与 `virtual-loom-3d` 同源：白底 `#FFFFFF`、浅灰卡片 `#F7F8FA`、边框 `#E5E7EB`、主字 `#111827`、等宽数字 `tabular-nums`）。禁止深色模式、黑底、荧光霓虹色、发光特效和任何外部 CDN 链接（确保彻底离线打开）。

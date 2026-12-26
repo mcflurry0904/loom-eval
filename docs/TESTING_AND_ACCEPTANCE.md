@@ -4,7 +4,7 @@
 
 | 测试文件 | 验证目标 |
 | :--- | :--- |
-| `tests/test_config_and_projection.py` | 默认配置与 `--preset virtual/web_target` 自动寻路（根目录与子目录均可）、套件加载、利用 `loom_motion.CoordinateMapper` 的像素↔毫米往返误差 `< 1e-6`、从 `plan_snapshot` 准确提取 L2 点击点与滑动折线 |
+| `tests/test_config_and_projection.py` | 默认配置与 `--preset virtual/web_target` 自动寻路（根目录与子目录均可）、套件加载、本地四点投影的像素↔毫米往返误差 `< 1e-6`、非凸与病态标定拒绝、从 `plan_snapshot` 准确提取 L2 点击点与滑动折线 |
 | `tests/test_clock_sync_and_attribution.py` | 模拟 300ms 跨设备时钟偏差 + 随机网络抖动，验证 5 轮同步后偏移误差 `< 3ms`；静默窗口准确切分相邻动作不串扰；正确识别漏点、断触（多笔画）、粘手（无 `up`） |
 | `tests/test_metrics.py` | 合成已知误差做「尺子自证」：注入固定平移 `(10px, -6px)` 验证偏置精确还原；注入旋转 `3°` 验证偏角诊断准确；注入直线拉直滑动验证 Fréchet 升高且速度相关性下降；注入 `+22ms` 固定滞后验证回归截距与校准建议准确；验证 L2 vs L1 拟人抖动不会污染 L4 vs L2 硬件门禁 |
 | `tests/test_sources.py` | `WebTargetTouchSource` 的 `/target` 页面返回、WS `hello` + 5 轮 `sync_ping/pong` + `touch_batch` 完整链路；`VirtualStageTouchSource` 对接本地模拟 `:8770/ws/mock-phone/{slot_id}` 与 `/ws/stage` 两种通道解析 |

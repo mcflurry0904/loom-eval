@@ -7,6 +7,7 @@ from loom_eval.config import (
     resolve_eval_config_path,
     resolve_suite_path,
 )
+from loom_eval.projection import CalibrationError, Projection
 
 
 @pytest.mark.parametrize("preset", [None, "virtual", "web_target"])
@@ -47,6 +48,55 @@ def test_projection(proj):
     assert swipe.l2_projected_px[-1] == pytest.approx((100, 300))
     with pytest.raises(ValueError):
         proj.extract({"segments": segments[:-1]})
+
+
+def test_perspective_projection_with_large_offset(slot):
+    # A mirrored trapezoid with a distant origin exercises both normalization and perspective.
+    points = slot.calibration_points
+    points["physical_mm"] = [
+        (1_000_000, 2_000_000),
+        (1_000_108, 2_000_000),
+        (1_000_054, 1_999_880),
+        (1_000_000, 1_999_880),
+    ]
+    projection = Projection(slot)
+    for pixel, mm in zip(points["pixel"], points["physical_mm"], strict=True):
+        assert projection.pixel_to_mm(pixel) == pytest.approx(mm, abs=1e-7)
+        assert projection.mm_to_pixel(mm) == pytest.approx(pixel, abs=1e-6)
+    # The pixel center maps to the intersection of the trapezoid's diagonals.
+    assert projection.pixel_to_mm((540, 1200)) == pytest.approx((1_000_036, 1_999_920), abs=1e-7)
+    with pytest.raises(CalibrationError, match="infinity"):
+        projection.pixel_to_mm((0, -2400))
+
+
+@pytest.mark.parametrize("field", ["pixel", "physical_mm"])
+@pytest.mark.parametrize(
+    ("corners", "error"),
+    [
+        ([(0, 0), (2, 0), (2, 2)], "calibration_points"),
+        ([(0, 0), (2, 0), (2, 2), (0, 2), (0, 0)], "calibration_points"),
+        ([(0, 0), (2, 0), (2, float("nan")), (0, 2)], "calibration_points"),
+        ([(0, 0), (2, 0), (2, 0), (0, 2)], "strictly convex"),
+        ([(0, 0), (1, 0), (2, 0), (0, 2)], "strictly convex"),
+        ([(0, 0), (2, 0), (0.5, 0.5), (0, 2)], "strictly convex"),
+        ([(0, 0), (2, 2), (2, 0), (0, 2)], "strictly convex"),
+        ([(0, 0), (1, 0), (1, 1e-10), (0, 1e-10)], "ill-conditioned"),
+    ],
+)
+def test_invalid_calibration(slot, field, corners, error):
+    slot.calibration_points[field] = corners
+    with pytest.raises(ValueError, match=error):
+        Projection(slot)
+
+
+def test_mapper_phone_and_margin(proj):
+    mapper = proj.mapper
+    phone_id = proj.slot.slot_id
+    assert mapper.is_inside_phone_safe_zone(phone_id, 2, 100)
+    assert not mapper.is_inside_phone_safe_zone(phone_id, 1, 100)
+    assert not mapper.is_inside_phone_safe_zone(phone_id, -5, 100)
+    with pytest.raises(CalibrationError, match="unknown phone"):
+        mapper.mm_to_pixel("other", (10, 10))
 
 
 def test_standard_swipe_durations(suite, proj):
