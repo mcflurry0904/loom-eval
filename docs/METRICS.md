@@ -95,12 +95,13 @@
 - `miss_rate` = 漏点数 / $T$
 - `split_touch_rate` = 断触数 / $T$
 - `stuck_touch_rate` = 粘手数 / $T$
-- `contact_area_cv`：若采集源 `supports_contact_area == True`，收集所有有效 `touch_major`（若无则取 `touch_minor`），计算变异系数 $\text{CV} = \sigma / \mu$；否则输出 `null`，报告显示 `N/A` 且不计入 FAIL。
+- `contact_area_cv`：采集源支持接触面积时，逐点取正值的 `touch_major` 与 `touch_minor` 的乘积作为椭圆面积比例量。仅一轴为正时取该轴值，两轴均无效时跳过该点。对有效样本计算变异系数 $\text{CV} = \sigma / \mu$。不支持或无有效样本时输出 `null`，报告显示 `N/A` 且不计入 FAIL。
 
 ---
 
 ## 6. 门禁判定逻辑（`PASS` / `FAIL`）
 
 - 每个启用的评测模块（`grid_accuracy`、`swipe_fidelity`、`timing_solenoid`、`touch_health`）对照 `config.thresholds` 逐条校验，全通过为 `PASS`，任一越限或该模块有效样本数为 0 则为 `FAIL`。
-- 若整次跑测出现网关 `hardware.alarm` 或未预期 HTTP 5xx，总判定直接为 `FAIL`。
-- 总状态 `overall_status = "PASS"` 当且仅当所有启用模块均为 `PASS` 且无硬件报警。
+- 任一动作未完成时，总判定为 `FAIL`。拒单和执行错误分别在 `checks` 中记录为 `touch_health.rejected_actions` 和 `touch_health.error_actions`，即使关闭触控健康统计也生效。未完成动作不参与成功样本的误差和异常率计算。
+- 连点触发安全拦截时，`timing_solenoid.burst_safety_violation` 独立判为 `FAIL`。
+- 只有全部动作完成、所有启用模块通过，且未发生硬件报警、触控源中断或连点安全拦截时，总状态才为 `PASS`。

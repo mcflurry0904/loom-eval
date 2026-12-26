@@ -1,4 +1,5 @@
 import itertools
+from collections import Counter
 from math import atan2, degrees, dist
 from statistics import fmean
 
@@ -164,6 +165,12 @@ def timing(actions: list[ActionRecord], tips: list[str], limits: TimingLimits) -
     return result
 
 
+def _contact_area(major: float | None, minor: float | None) -> float:
+    if major is not None and major > 0 and minor is not None and minor > 0:
+        return major * minor
+    return max(major or 0.0, minor or 0.0, 0.0)
+
+
 def health(actions: list[ActionRecord], area: bool) -> Data:
     n = len(actions)
     result: Data = {"samples": n, "contact_area_cv": None}
@@ -174,16 +181,22 @@ def health(actions: list[ActionRecord], area: bool) -> Data:
     ):
         result[name] = sum(anomaly in a.anomalies for a in actions) / n if n else None
     if area:
-        sizes = [
-            next((v for v in (e.touch_major, e.touch_minor) if v and v > 0), 0.0)
+        valid = [
+            size
             for a in actions
             for s in a.l4_strokes
             for e in s.events
+            if (size := _contact_area(e.touch_major, e.touch_minor)) > 0
         ]
-        valid = [v for v in sizes if v]
         if valid:
             result["contact_area_cv"] = float(np.std(valid) / np.mean(valid))
     return result
+
+
+def _failure(module: str, metric: str, count: int) -> Check:
+    return Check(
+        module=module, metric=metric, value=count, threshold="== 0", unit="", status="FAIL"
+    )
 
 
 def evaluate(
@@ -196,8 +209,10 @@ def evaluate(
 ) -> Evaluation:
     out = Evaluation()
     completed = [a for a in actions if a.status == "completed"]
-    if alarms or any(a.status == "error" for a in actions):
-        out.overall_status = "FAIL"
+    # Execution failures apply even when the optional touch metrics are disabled.
+    failures = Counter(a.status for a in actions if a.status != "completed")
+    for status, count in failures.items():
+        out.checks.append(_failure("touch_health", f"{status}_actions", count))
     for module, bounds in limits.model_dump().items():
         if not getattr(suite, module).enabled:
             continue
@@ -226,6 +241,8 @@ def evaluate(
                 out.recommendations,
                 limits.timing_solenoid,
             )
+            if data["burst_safety_violation"]:
+                out.checks.append(_failure(module, "burst_safety_violation", 1))
         else:
             data = health(completed, area)
         out.modules[module] = data
@@ -261,9 +278,9 @@ def evaluate(
             if name == "contact_area_cv" and value is None:
                 check.status = "N/A"
             out.checks.append(check)
-            if check.status == "FAIL":
-                out.overall_status = "FAIL"
         data["status"] = (
             "FAIL" if any(c.module == module and c.status == "FAIL" for c in out.checks) else "PASS"
         )
+    if alarms or any(c.status == "FAIL" for c in out.checks):
+        out.overall_status = "FAIL"
     return out

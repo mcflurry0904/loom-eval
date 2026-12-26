@@ -1,5 +1,6 @@
 import asyncio
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import uvicorn
@@ -12,10 +13,16 @@ from ..config import Web
 from ..schemas import ClockSyncResult, Data, RawTouchEvent
 
 ASSETS = Path(__file__).resolve().parents[1] / "target_web"
+ASSET_HEADERS = {"Cache-Control": "no-store"}
 
 
 def now() -> float:
     return time.time() * 1000
+
+
+async def _reject(ws: WebSocket) -> None:
+    with suppress(WebSocketDisconnect, RuntimeError, OSError):
+        await ws.close(code=1008)
 
 
 class WebTargetTouchSource(EventBuffer):
@@ -48,10 +55,12 @@ class WebTargetTouchSource(EventBuffer):
         self.app.add_api_websocket_route("/ws/target/{slot_id}", self.socket)
 
     def index(self) -> FileResponse:
-        return FileResponse(ASSETS / "index.html", media_type="text/html")
+        return FileResponse(ASSETS / "index.html", media_type="text/html", headers=ASSET_HEADERS)
 
     def script(self) -> FileResponse:
-        return FileResponse(ASSETS / "target.js", media_type="text/javascript")
+        return FileResponse(
+            ASSETS / "target.js", media_type="text/javascript", headers=ASSET_HEADERS
+        )
 
     def status(self) -> Data:
         return {
@@ -65,7 +74,7 @@ class WebTargetTouchSource(EventBuffer):
 
     async def socket(self, ws: WebSocket, slot_id: str) -> None:
         if self.client or slot_id != self.slot_id:
-            await ws.close(code=1008)
+            await _reject(ws)
             return
         self.client = ws
         try:
@@ -105,10 +114,10 @@ class WebTargetTouchSource(EventBuffer):
                 if batch.get("type") in ("touch_batch", "touch"):
                     for item in batch.get("events", [batch]):
                         self._touch(item, hello.get("native_bridge") or batch.get("native_bridge"))
-        except WebSocketDisconnect:
-            pass
         except (ValueError, KeyError, TypeError, AttributeError, TimeoutError):
-            await ws.close(code=1008)
+            await _reject(ws)
+        except (WebSocketDisconnect, RuntimeError, OSError):
+            pass
         finally:
             if self.ready.is_set():
                 self.lost = True

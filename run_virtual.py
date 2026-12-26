@@ -22,6 +22,20 @@ def listening(port: int) -> bool:
         return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
+def wait_for_health(proc: subprocess.Popen[bytes], port: int, timeout: float = 30) -> bool:
+    url = f"http://127.0.0.1:{port}/health"
+    deadline = time.monotonic() + timeout
+    with httpx.Client(trust_env=False) as client:
+        while proc.poll() is None and (remaining := deadline - time.monotonic()) > 0:
+            try:
+                if client.get(url, timeout=min(1.0, remaining)).status_code == 200:
+                    return True
+            except httpx.RequestError:
+                pass
+            time.sleep(0.2)
+    return False
+
+
 @contextmanager
 def service(name: str, config: str, port: int) -> Iterator[None]:
     exe = shutil.which(name)
@@ -39,11 +53,8 @@ def service(name: str, config: str, port: int) -> Iterator[None]:
             stderr=subprocess.STDOUT,
         )
         try:
-            deadline = time.monotonic() + 30
-            while not listening(port):
-                if proc.poll() is not None or time.monotonic() > deadline:
-                    raise RuntimeError(f"{name} failed to start, see {logfile}")
-                time.sleep(0.2)
+            if not wait_for_health(proc, port):
+                raise RuntimeError(f"{name} failed to start, see {logfile}")
             yield
         finally:
             if proc.poll() is None:

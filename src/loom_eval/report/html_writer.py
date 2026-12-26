@@ -27,6 +27,11 @@ NAMES = {
     "timing_solenoid": "时序与电磁铁",
     "touch_health": "触控健康",
 }
+FAILURE_NAMES = {
+    "rejected_actions": "网关拒单",
+    "error_actions": "动作执行错误",
+    "burst_safety_violation": "连点安全拦截",
+}
 
 
 def fmt(x: object) -> str:
@@ -76,7 +81,11 @@ def render_html(r: EvalReport) -> str:
     时钟偏移 {fmt(clock["offset_ms"])} ms · RTT {fmt(clock["rtt_median_ms"])} ms · 耗时 {fmt(summary["duration_sec"])} s<br>
     完成 {summary["completed_actions"]} / {summary.get("planned_actions", summary["total_actions"])}　拒单 {summary["rejected_actions"]}　错误 {summary.get("error_actions", 0)}　报警 {summary["hardware_alarms"]}</div></header>
     <h2>执行门禁　L4 vs L2</h2>"""
-    failures = [f"{NAMES[c.module]} · {c.metric}" for c in r.checks if c.status == "FAIL"]
+    failures = [
+        f"{NAMES[c.module]} · {FAILURE_NAMES.get(c.metric, c.metric)}"
+        for c in r.checks
+        if c.status == "FAIL"
+    ]
     if failures:
         body += '<aside class="FAIL">未通过　' + escape("、".join(failures)) + "</aside>"
     body += table(

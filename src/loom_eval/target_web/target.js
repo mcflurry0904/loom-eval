@@ -12,8 +12,10 @@ let targets = null;
 const now = () => performance.timeOrigin + performance.now();
 const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") +
   location.host + "/ws/target/" + encodeURIComponent(slot));
-const send = data => ws.send(JSON.stringify(data));
-const active = new Set();
+function send(data) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
+}
+const active = new Map();
 function reset() {
   canvas.width = width;
   canvas.height = height;
@@ -50,6 +52,7 @@ ws.onmessage = ({data}) => {
 };
 ws.onclose = () => {
   ready = false;
+  active.clear();
   statusLine.textContent = slot + "  /  已断开，请检查服务后刷新";
 };
 function submit(events) {
@@ -75,21 +78,26 @@ for (const action of ["down","move","up","cancel"]) {
   canvas.addEventListener("pointer"+action, e => {
     if (!ready || native) return;
     if (action === "down") {
-      active.add(e.pointerId);
+      // Only use event timestamps for elapsed time within this pointer's stroke.
+      active.set(e.pointerId, {anchor: now(), downStamp: e.timeStamp});
       canvas.setPointerCapture(e.pointerId);
     }
-    if (!active.has(e.pointerId)) return;
+    const stroke = active.get(e.pointerId);
+    if (!stroke) return;
+    const {anchor, downStamp} = stroke;
+    if (action === "up" || action === "cancel") active.delete(e.pointerId);
     const samples = action === "move" ? e.getCoalescedEvents?.() : null;
-    const sx = width/canvas.clientWidth, sy = height/canvas.clientHeight;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const sx = width / rect.width, sy = height / rect.height;
     const touch = radii.size === 1 ? radii.values().next().value : null;
     submit((samples?.length ? samples : [e]).map(p => {
       const x = (touch?.radiusX * 2 || (p.width > 1 ? p.width : 0))*sx;
       const y = (touch?.radiusY * 2 || (p.height > 1 ? p.height : 0))*sy;
-      return {action,x_px:p.clientX*sx,y_px:p.clientY*sy,pointer_id:e.pointerId,
-        t_client_ms:performance.timeOrigin+p.timeStamp,pressure:p.pressure,
+      return {action, x_px:(p.clientX - rect.left) * sx, y_px:(p.clientY - rect.top) * sy,
+        pointer_id:e.pointerId, t_client_ms:anchor + (p.timeStamp - downStamp), pressure:p.pressure,
         touch_major:Math.max(x,y)||null,touch_minor:Math.min(x,y)||null};
     }));
-    if (action === "up" || action === "cancel") active.delete(e.pointerId);
   });
 }
 window.__LOOM_NATIVE_TOUCH__ = input => {

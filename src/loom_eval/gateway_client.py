@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections import defaultdict
+from contextlib import suppress
 from types import TracebackType
 from typing import Self
 
@@ -33,6 +34,7 @@ class GatewayClient:
         self.events: dict[str, list[Data]] = defaultdict(list)
         self.alarms: list[Data] = []
         self.ws: ClientConnection | None = None
+        self.reader: asyncio.Task[None] | None = None
         self.subscribe = subscribe
         self.warning = ""
         self.sent: set[str] = set()
@@ -54,9 +56,13 @@ class GatewayClient:
         tb: TracebackType | None,
     ) -> None:
         await self.http.aclose()
-        if self.ws:
-            await self.ws.close()
-            await self.reader
+        if self.ws is not None:
+            with suppress(WebSocketException, RuntimeError, OSError):
+                await self.ws.close()
+        if self.reader is not None:
+            if not self.reader.done():
+                self.reader.cancel()
+            await asyncio.gather(self.reader, return_exceptions=True)
 
     async def _read(self, ws: ClientConnection) -> None:
         try:
@@ -66,7 +72,7 @@ class GatewayClient:
                     self.alarms.append(event)
                 if event.get("trace_id") in self.sent:
                     self.events[event["trace_id"]].append(event)
-        except (WebSocketException, ValueError, AttributeError):
+        except (WebSocketException, OSError, ValueError, AttributeError):
             self.warning = "网关事件流中断"
         else:
             self.warning = "网关事件流已关闭"

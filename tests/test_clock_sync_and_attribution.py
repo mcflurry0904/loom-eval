@@ -1,8 +1,15 @@
 import random
 
+import pytest
+
 from loom_eval.attribution import EventBuffer, attribute
 from loom_eval.clock_sync import estimate_clock
 from loom_eval.schemas import ActionRecord, RawTouchEvent
+
+
+def test_empty_clock_rounds():
+    with pytest.raises(ValueError, match="round"):
+        estimate_clock([])
 
 
 def test_ntp():

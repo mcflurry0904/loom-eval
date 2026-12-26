@@ -1,6 +1,8 @@
 import asyncio
 import json
+import time
 from math import cos, radians, sin
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -17,6 +19,8 @@ def rig(cfg, suite, proj, fault="", events=None):
     cfg.runner.inter_action_quiet_ms = cfg.runner.post_action_settle_ms = 0
     suite.timing_solenoid.burst_inter_action_quiet_ms = 0
     traces = []
+    # Rejected requests use the runner's wall clock for their attribution window.
+    start_ms = time.time() * 1000
 
     async def mock(req):
         if req.url.path.endswith("/status"):
@@ -61,7 +65,7 @@ def rig(cfg, suite, proj, fault="", events=None):
             return httpx.Response(400, json={"error": {"code": "INVALID_INTENT"}})
         if fault == "reject" and i == 27:
             return httpx.Response(422, json={"error": {"code": "SAFETY_VIOLATION"}})
-        t = 2000 * (i + 1)
+        t = start_ms + 2000 * (i + 1)
         swipe = intent["type"] == "swipe"
         if swipe:
             x, y = intent["start_px"]
@@ -177,14 +181,34 @@ async def test_errors(cfg, suite, proj, fault):
         assert not runner.gateway.sent
         return
     r = await runner.run()
+    assert r.overall_status == "FAIL"
+    failed = {c.metric: c.value for c in r.checks if c.status == "FAIL"}
+    if fault in ("invalid", "reject"):
+        assert r.summary["rejected_actions"] == failed["rejected_actions"] == 1
+        assert r.modules["touch_health"]["samples"] == 27
+        assert r.modules["touch_health"]["status"] == "FAIL"
+    else:
+        assert failed["error_actions"] == r.summary["error_actions"] == len(r.actions) == 1
     if fault == "invalid":
         assert len(r.actions) == 28 and r.actions[9].status == "rejected"
+        assert r.actions[9].error["http_status"] == 400
+        assert failed == {"rejected_actions": 1}
     elif fault == "reject":
-        assert r.summary["rejected_actions"] == 1
-        assert r.modules["touch_health"]["samples"] == 27
+        assert r.actions[-1].error["http_status"] == 422
         assert r.modules["timing_solenoid"]["burst_safety_violation"]
-    else:
-        assert r.overall_status == "FAIL" and r.summary["error_actions"] == len(r.actions) == 1
+        assert r.modules["timing_solenoid"]["status"] == "FAIL"
+        assert failed["burst_safety_violation"] == 1
+
+
+async def test_gateway_cleanup_after_socket_error(cfg):
+    async with asyncio.timeout(2):
+        async with GatewayClient(cfg.gateway, subscribe=False) as gw:
+            gw.ws = AsyncMock()
+            gw.ws.close.side_effect = OSError
+            gw.reader = asyncio.create_task(asyncio.Event().wait())
+            await asyncio.sleep(0)
+    gw.ws.close.assert_awaited_once()
+    assert gw.reader.cancelled() and gw.http.is_closed
 
 
 async def test_alarm(cfg, suite, proj, unused_tcp_port):

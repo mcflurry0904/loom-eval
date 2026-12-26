@@ -121,3 +121,45 @@ def test_clock_scaling(proj, cfg, suite):
     assert result.modules["timing_solenoid"]["slope"] == pytest.approx(2)
     assert result.modules["timing_solenoid"]["status"] == "FAIL"
     assert "暂勿" in result.recommendations[0]
+
+
+def test_rejected_without_health_module(proj, cfg, suite):
+    suite.swipe_fidelity.enabled = suite.timing_solenoid.enabled = False
+    suite.touch_health.enabled = False
+    good = action("grid_accuracy", [(0, 0)], [(0, 0)] * 2)
+    rejected = good.model_copy(update={"status": "rejected", "l4_strokes": []})
+    result = evaluate([good, rejected], proj, suite, cfg.thresholds)
+    assert result.modules["grid_accuracy"]["status"] == "PASS"
+    assert result.overall_status == "FAIL"
+    assert any(c.metric == "rejected_actions" and c.status == "FAIL" for c in result.checks)
+
+
+def test_burst_safety_independent_of_status(proj, cfg, suite):
+    suite.grid_accuracy.enabled = suite.swipe_fidelity.enabled = False
+    rows = [action("timing_solenoid", [(0, 0)], [(0, 0)] * 2, d) for d in (50, 150, 60)]
+    rows[-1].burst = True
+    assert evaluate(rows, proj, suite, cfg.thresholds).overall_status == "PASS"
+    rows[-1].error = {"code": "SAFETY_VIOLATION"}
+    result = evaluate(rows, proj, suite, cfg.thresholds)
+    assert result.overall_status == result.modules["timing_solenoid"]["status"] == "FAIL"
+    assert [c.metric for c in result.checks if c.status == "FAIL"] == ["burst_safety_violation"]
+
+
+@pytest.mark.parametrize(
+    ("axes", "expected_cv", "status"),
+    [
+        ([(10, 2), (10, 6)], 0.5, "FAIL"),
+        ([(2, 3), (3, 2)], 0.0, "PASS"),
+        ([(None, 2), (6, 0), (-1, None)], 0.5, "FAIL"),
+        ([(0, 0), (None, -1)], None, "N/A"),
+    ],
+)
+def test_contact_area_cv(axes, expected_cv, status, proj, cfg, suite):
+    suite.swipe_fidelity.enabled = suite.timing_solenoid.enabled = False
+    a = action("grid_accuracy", [(0, 0)], [(0, 0)] * len(axes))
+    for event, (major, minor) in zip(a.main.events, axes, strict=True):
+        event.touch_major, event.touch_minor = major, minor
+    result = evaluate([a], proj, suite, cfg.thresholds, area=True)
+    assert result.modules["touch_health"]["contact_area_cv"] == expected_cv
+    check = next(c for c in result.checks if c.metric == "contact_area_cv")
+    assert check.status == status

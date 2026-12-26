@@ -1,8 +1,10 @@
 import asyncio
 import json
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
+from fastapi import WebSocketDisconnect
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
@@ -13,16 +15,18 @@ from loom_eval.sources.web_target import WebTargetTouchSource
 
 @pytest.mark.parametrize("channel", ["mock_phone", "stage"])
 async def test_virtual(channel, unused_tcp_port):
+    slot = "p/1 ?#"
+
     async def handler(ws):
         stage = channel == "stage"
-        assert ws.request.path == ("/ws/stage" if stage else "/ws/mock-phone/p")
+        assert ws.request.path == ("/ws/stage" if stage else "/ws/mock-phone/p%2F1%20%3F%23")
         await ws.send(bytes(20))
         await ws.send(
             json.dumps(
                 {"type": "mock_phone_touch", "slot_id": "other", "action": "down", "u": 1, "v": 2}
             )
         )
-        base = {"type": "mock_phone_touch", "slot_id": "p"} if stage else {"type": "touch"}
+        base = {"type": "mock_phone_touch", "slot_id": slot} if stage else {"type": "touch"}
         await ws.send(
             json.dumps({**base, "action": "down", "u": 1, "v": 2, "pointer_id": 3, "ts_ms": 0})
         )
@@ -31,20 +35,36 @@ async def test_virtual(channel, unused_tcp_port):
 
     async with serve(handler, "127.0.0.1", unused_tcp_port):
         src = VirtualStageTouchSource(
-            Virtual(daemon_base_url=f"http://127.0.0.1:{unused_tcp_port}", channel=channel), "p"
+            Virtual(daemon_base_url=f"http://127.0.0.1:{unused_tcp_port}", channel=channel), slot
         )
         await src.connect()
         try:
             async with asyncio.timeout(2):
                 while len(src.pending) < 2:
                     await asyncio.sleep(0.01)
-            a, b = src.drain_events("p", 0, 1e15)
+            a, b = src.drain_events(slot, 0, 1e15)
             assert a.point == (1, 2) and a.pointer_id == 3
             assert a.t_client_ms == a.t_host_ms == 0
             assert b.t_client_ms == b.t_host_ms == 10
             assert (await src.sync_clock()).offset_ms == 0
         finally:
             await src.disconnect()
+
+
+async def test_virtual_disconnect_before_connect():
+    src = VirtualStageTouchSource(Virtual(), "p")
+    await src.disconnect()
+    await src.disconnect()
+
+
+async def test_virtual_connection_lost():
+    src = VirtualStageTouchSource(Virtual(), "p")
+    src.ws = MagicMock()
+    src.ws.__aiter__.side_effect = OSError
+    src.ws.close = AsyncMock(side_effect=OSError)
+    await src._read()
+    assert src.lost
+    await src.disconnect()
 
 
 def test_virtual_capture_time_controls_attribution(monkeypatch):
@@ -65,9 +85,17 @@ async def test_web(unused_tcp_port):
     url = f"127.0.0.1:{unused_tcp_port}"
     try:
         async with httpx.AsyncClient(base_url="http://" + url, trust_env=False) as http:
-            assert "canvas" in (await http.get("/target?slot=p")).text
-            script = (await http.get("/target/assets/target.js")).text
+            page = await http.get("/target?slot=p")
+            asset = await http.get("/target/assets/target.js")
+            assert page.headers["cache-control"] == asset.headers["cache-control"] == "no-store"
+            assert "canvas" in page.text
+            script = asset.text
             assert "getCoalescedEvents" in script and "__LOOM_NATIVE_TOUCH__" in script
+            assert "canvas.getBoundingClientRect()" in script
+            assert "p.clientX - rect.left" in script and "p.clientY - rect.top" in script
+            assert "ws.readyState === WebSocket.OPEN" in script
+            assert "active.set(e.pointerId, {anchor: now(), downStamp: e.timeStamp}" in script
+            assert "anchor + (p.timeStamp - downStamp)" in script
             async with connect("ws://" + url + "/ws/target/p") as ws:
                 await ws.send(json.dumps({"type": "hello", "slot_id": "p", "screen_px": [1, 2]}))
                 assert json.loads(await ws.recv())["screen_px"] == [120, 300]
@@ -107,6 +135,24 @@ async def test_web(unused_tcp_port):
                 assert src.supports_contact_area and src.pending[0].t_host_ms == t - clock.offset_ms
     finally:
         await src.disconnect()
+
+
+@pytest.mark.parametrize("error", [WebSocketDisconnect, RuntimeError, OSError])
+async def test_web_disconnect_during_handshake_or_close(error):
+    src = WebTargetTouchSource(Web(), "p")
+    ws = AsyncMock()
+    ws.receive_json.side_effect = error
+    await src.socket(ws, "p")
+    assert src.client is None and not src.ready.is_set()
+
+    ws.receive_json.side_effect = None
+    ws.receive_json.return_value = {"type": "invalid"}
+    ws.close.side_effect = error
+    await src.socket(ws, "p")
+    ws.close.assert_awaited_once_with(code=1008)
+    assert src.client is None
+    await src.socket(ws, "wrong")
+    assert ws.close.await_count == 2
 
 
 async def test_fallback(unused_tcp_port):

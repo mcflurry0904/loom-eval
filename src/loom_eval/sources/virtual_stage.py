@@ -1,8 +1,10 @@
 import asyncio
 import json
 import time
+from contextlib import suppress
+from urllib.parse import quote
 
-from websockets.asyncio.client import connect
+from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from ..attribution import EventBuffer
@@ -21,13 +23,16 @@ class VirtualStageTouchSource(EventBuffer):
         self.slot_id = slot_id
         self.stage = config.channel == "stage"
         self.lost = False
+        self.ws: ClientConnection | None = None
+        self.task: asyncio.Task[None] | None = None
 
     async def connect(self) -> None:
         prefix = ws_url(self.config.daemon_base_url) + "/ws/"
         timeout = self.config.connect_timeout_sec
         if not self.stage:
             try:
-                self.ws = await connect(prefix + "mock-phone/" + self.slot_id, open_timeout=timeout)
+                url = prefix + "mock-phone/" + quote(self.slot_id, safe="")
+                self.ws = await connect(url, open_timeout=timeout)
             except (InvalidHandshake, OSError):
                 self.stage = True
         if self.stage:
@@ -35,6 +40,8 @@ class VirtualStageTouchSource(EventBuffer):
         self.task = asyncio.create_task(self._read())
 
     async def _read(self) -> None:
+        if self.ws is None:
+            return
         try:
             async for raw in self.ws:
                 if isinstance(raw, bytes):
@@ -45,7 +52,7 @@ class VirtualStageTouchSource(EventBuffer):
                         self._parse(msg)
                 except (ValueError, TypeError):
                     continue
-        except ConnectionClosed:
+        except (ConnectionClosed, OSError):
             pass
         finally:
             self.lost = True
@@ -76,8 +83,15 @@ class VirtualStageTouchSource(EventBuffer):
         )
 
     async def disconnect(self) -> None:
-        await self.ws.close()
-        await self.task
+        if self.ws is not None:
+            with suppress(ConnectionClosed, OSError):
+                await self.ws.close()
+        if self.task is not None:
+            if not self.task.done():
+                self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+        self.ws = None
+        self.task = None
 
     async def sync_clock(self) -> ClockSyncResult:
         return ClockSyncResult()
